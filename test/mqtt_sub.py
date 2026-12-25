@@ -5,8 +5,8 @@ import json
 BROKER_HOST = "localhost"
 BROKER_PORT = 1883  # Docker 매핑 포트 (실제 Mosquitto 내부 포트는 1883)
 
-# 실제 알림이 발행되는 토픽 (와일드카드를 사용한 예)
-TOPIC = "/oneM2M/req/+/meta_sejong_meta_robot/json"
+# Mobius4는 nu(mqtt://localhost/<토픽>)의 경로 뒤에 /json을 붙인 토픽으로 알림을 발행한다.
+TOPIC = "meta_sejong_meta_robot/json"
 
 
 def on_connect(client, userdata, flags, rc):

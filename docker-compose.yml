@@ -1,43 +1,66 @@
 services:
   db:
-    image: mysql:8.0
-    command: --default-authentication-plugin=mysql_native_password
+    # Mobius4는 스키마에 geometry 컬럼이 있어 PostGIS가 들어간 PostgreSQL이 필요하다.
+    image: postgis/postgis:17-3.5
     restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: "dksdlfduq2"
-      MYSQL_DATABASE: "mobiusdb"
-    ports:
-      - "3306:3306"
+      POSTGRES_DB: "mobius4"
+      POSTGRES_USER: "mobius4"
+      POSTGRES_PASSWORD: "dksdlfduq2"
+    # host 네트워크라 외부 인터페이스에 열리지 않도록 loopback에만 바인딩한다.
+    command: -c listen_addresses=localhost
     network_mode: "host"
     volumes:
-      - ./Mobius/mobius/mobiusdb.sql:/docker-entrypoint-initdb.d/mobiusdb.sql
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "mysqladmin", "--password=dksdlfduq2", "ping"]
-      interval: 20s
-      timeout: 20s
-      retries: 5
-
-  node:
-    image: "node:14.15.2"
-    working_dir: /home/node/app
-    environment:
-      - NODE_ENV=production
-    volumes:
-      - ./Mobius:/home/node/app
-    network_mode: "host"
-    expose:
-      - "8081"
-    command: "node mobius"
-    depends_on:
-      db:
-        condition: service_healthy
+      test: ["CMD-SHELL", "pg_isready -h localhost -U mobius4 -d mobius4"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   mqtt:
     image: eclipse-mosquitto:2
+    restart: always
     network_mode: "host"
     volumes:
       - ./etc/mosquitto:/mosquitto/config:ro
-      - ./var/log/mosquitto:/var/log/mosquitto:rw
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_pub -h 127.0.0.1 -p 1883 -t healthcheck -m up -q 0 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mobius4:
+    build: ./mobius4
+    image: mobius4:local
+    restart: always
+    # 구독의 mqtt:// 알림 주소에 쓰는 localhost가 호스트의 브로커를 가리키도록 host 네트워크를 쓴다.
+    network_mode: "host"
+    environment:
+      HTTP_PORT: 7579
+      CSE_POA: "http://localhost:7579"
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: "mobius4"
+      DB_USER: "mobius4"
+      DB_PW: "dksdlfduq2"
+      MQTT_HOST: localhost
+      MQTT_PORT: 1883
+    volumes:
+      # 첫 기동 때 생성되는 관리자 originator. 로그에 한 번만 출력된다.
+      - identity:/var/lib/mobius4
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:7579/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     depends_on:
       db:
         condition: service_healthy
+      mqtt:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  identity:

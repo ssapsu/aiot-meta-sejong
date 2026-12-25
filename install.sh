@@ -2,19 +2,16 @@
 
 echo "🔧 Installing necessary packages..."
 sudo apt-get update
-sudo apt-get install -y curl npm
+sudo apt-get install -y curl
 
 
-echo "📦 Cloning Mobius repository..."
-git clone https://github.com/IoTKETI/Mobius.git
-cd Mobius
+echo "📦 Fetching Mobius4 submodule..."
+git submodule update --init
 
-echo "📌 Installing npm dependencies..."
-sudo npm install
-sudo npm audit fix --force
-cd ..
+echo "🔨 Building Mobius4 image..."
+docker compose build
 
-echo "🚢 Starting Mobius Docker containers..."
+echo "🚢 Creating Mobius4 Docker containers..."
 docker compose up --no-start
 
 echo -e "\n===========Result of Mobius Docker install==============\n"

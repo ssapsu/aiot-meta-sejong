@@ -54,7 +54,7 @@ def publish_subscription(URI, AE_ID, resourceName):
     payload = json.dumps(crt_sub(URI, AE_ID, resourceName))
 
     # MQTT 요청 토픽 구성 (oneM2M 표준)
-    topic = "/oneM2M/req/" + AE_ID + "/Mobius2/json"
+    topic = "/oneM2M/req/" + AE_ID + "/Mobius4/json"
 
     # MQTT로 요청 발행
     client.publish(topic, payload)
@@ -66,9 +66,9 @@ def publish_subscription(URI, AE_ID, resourceName):
 
 
 if __name__ == "__main__":
-    # 예시: URI는 /Mobius/{AE}/{CNT} 형태
+    # 예시: URI는 Mobius/{AE}/{CNT} 형태 (Mobius4는 "/"로 시작하면 CSE-ID로 읽는다)
     URI = (
-        "/Mobius/ae_test/cnt_test2"  # AE가 'ae_test'이고, 컨테이너가 'cnt_test1'인 경우
+        "Mobius/ae_test/cnt_test2"  # AE가 'ae_test'이고, 컨테이너가 'cnt_test1'인 경우
     )
     AE_ID = "ae_test"
     resourceName = "ae_test_cnt_test2"  # 구독 리소스 이름, 보통 nu 값에 사용되는 토픽 이름과 동일하게 구성

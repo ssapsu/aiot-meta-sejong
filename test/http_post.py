@@ -2,7 +2,7 @@ import requests
 import json
 import random
 
-# conf.js 환경에 따른 기본 설정
+# docker-compose.yml의 Mobius4 설정에 맞춘 기본값
 CSE_HOST = "localhost"
 CSE_PORT = "7579"
 CSE_NAME = "Mobius"
