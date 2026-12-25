@@ -43,7 +43,7 @@ def query_ae():
     headers = {
         "Accept": "application/json",
         "X-M2M-RI": "queryAE123",
-        "X-M2M-Origin": "S",
+        "X-M2M-Origin": AE_NAME,
     }
     print(f"AE [{AE_NAME}] 조회 중...")
     try:
@@ -56,13 +56,15 @@ def query_ae():
 
 
 def create_ae():
+    # Mobius4는 AE 생성 요청의 originator를 그대로 AE-ID로 쓴다. "S"로 보내면 무작위 AE-ID가
+    # 붙어 이후 AE_NAME으로 보내는 요청이 모두 access denied가 된다.
     url = f"{HTTP_URL}/Mobius"
     payload = {
         "m2m:ae": {"rn": AE_NAME, "api": API_ID, "lbl": ["key1", "key2"], "rr": True}
     }
     headers = {
         "X-M2M-RI": "createAE123",
-        "X-M2M-Origin": "S",
+        "X-M2M-Origin": AE_NAME,
         "Content-Type": "application/json;ty=2",
     }
     print(f"AE [{AE_NAME}] 생성 요청 중...")
@@ -79,7 +81,7 @@ def query_container(container_name):
     headers = {
         "Accept": "application/json",
         "X-M2M-RI": f"queryCNT_{container_name}",
-        "X-M2M-Origin": "S",
+        "X-M2M-Origin": AE_NAME,
     }
     print(f"컨테이너 [{container_name}] 조회 중...")
     try:
@@ -97,7 +99,7 @@ def create_container(container_name):
     headers = {
         "Accept": "application/json",
         "X-M2M-RI": f"createCNT_{container_name}",
-        "X-M2M-Origin": "S",
+        "X-M2M-Origin": AE_NAME,
         "Content-Type": "application/json; ty=3",
     }
     print(f"컨테이너 [{container_name}] 생성 요청 중...")
@@ -136,7 +138,7 @@ def publish_subscription(URI, AE_ID, resourceName):
     # 구독 생성 요청 페이로드 작성
     payload = json.dumps(crt_sub(URI, AE_ID, resourceName))
     # MQTT 요청 토픽 (oneM2M 표준)
-    topic = f"/oneM2M/req/{AE_ID}/Mobius2/json"
+    topic = f"/oneM2M/req/{AE_ID}/Mobius4/json"
     client.publish(topic, payload)
     client.disconnect()
     print("Subscription creation request sent:")
@@ -165,8 +167,9 @@ if __name__ == "__main__":
             print(f"컨테이너 [{container}]가 이미 존재합니다.")
 
         # 구독 요청 발행
-        # URI는 /Mobius/{AE}/{컨테이너} 형태로 구성
-        URI = f"/Mobius/{AE_NAME}/{container}"
+        # URI는 Mobius/{AE}/{컨테이너} 형태로 구성. Mobius4는 "/"로 시작하면 CSE-ID로 읽어
+        # 다른 CSE로 보내려 하므로 앞에 "/"를 붙이지 않는다.
+        URI = f"Mobius/{AE_NAME}/{container}"
         AE_ID = AE_NAME
         # 구독 리소스 이름은 AE와 컨테이너 이름을 조합 (예: ae_test_meta_human)
         resourceName = f"{AE_NAME}_{container}"

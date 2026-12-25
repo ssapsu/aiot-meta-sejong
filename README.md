@@ -1,9 +1,9 @@
 # Mobius_Docker Installation
 
-**1. Download Mobius_Docker from KETI's git repository**
+**1. Clone this repository with the Mobius4 submodule**
 
-    sudo git clone https://github.com/IoTKETI/Mobius_Docker.git
-    cd Mobius_Docker
+    git clone --recurse-submodules https://github.com/ssapsu/aiot-meta-sejong.git
+    cd aiot-meta-sejong
 
 **2. Execute "install.sh"**
 
@@ -41,53 +41,26 @@ In the snapshot, left console shows response of "Retrieve CES Resource" and righ
 ![정상동작 화면](https://user-images.githubusercontent.com/29790334/102583766-9c42b400-4148-11eb-8d17-7aac7a91c216.png)
 
 
-# Docker-compose configuration details
+# Mobius4 구성
 
- DB
- 
-    image: mysql:latest    # Import the mysql docker image stored in the Docker-Hub.
-    environment:        # This is the mysql environment variable setting.
-      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
-      MYSQL_ROOT_PASSWORD: "dksdlfduq2"
-      MYSQL_DATABASE: "mobiusdb"
-    ports:    # Port matching of HOST Port and Docker is required.  "HOST:Docker-container" 
-      - "3306:3306"
-    network_mode: "host"  # It operates in the same network environment as the host for easy use.
-    volumes:              # Get the required libraries from the Host. The mobiusdb.sql file is prepared in this path.
-      - ./Mobius/sql:/docker-entrypoint-initdb.d
-    healthcheck:          # It is a function of Docker-compose to check whether the software is working or not.
-            test: ["CMD", "mysqladmin" , "--password=dksdlfduq2", "ping"]
-            interval: 20s
-            timeout: 20s
-            retries: 10
-            
- Mobius			
- 
-    image: "node:14.5.2"
-    working_dir: /home/node/app   # Sets the virtual image directory of the Nodejs-based Mobius.
-    environment:
-      - NODE_ENV=production
-    volumes:                   # Import mobius source code from the host into the virtual image directory.
-      - ./Mobius:/home/node/app
-    network_mode: "host"
-    expose:
-      - "8081"
-    command: "node mobius"  # When the Docker preference is complete, Mobius runs up.
-    depends_on:             # After Mysql is running, Mobius will work. If this is not taken into consideration, it will not execute normally due to delay with DB.
-            db:
-                condition: service_healthy
- MQTT
- 
-    image: eclipse-mosquitto:latest  # Import the mosquitto (MQTT Tool) image stored in the Docker-Hub.
-    ports:
-      - 1883:1883
-    network_mode: "host"
-    volumes:
-      - ./etc/mosquitto:/etc/mosquitto:ro
-      - ./var/log/mosquitto:/var/log/mosquitto:rw
-    depends_on:		    # Mosquitto will work after mysql is running. If this is not taken into consideration, the delay with Mobius will not work properly.
-            db:
-                condition: service_healthy
+이 저장소는 [Mobius4](https://github.com/IoTKETI/mobius4)를 `mobius4/` 서브모듈(v4.25.2)로 두고 `docker compose`로 띄웁니다. clone할 때 `git clone --recurse-submodules`를 쓰거나, clone한 뒤 `git submodule update --init`을 실행하세요.
+
+| 서비스 | 이미지 | 주소 |
+|---|---|---|
+| db | `postgis/postgis:17-3.5` | `localhost:5432` (loopback만) |
+| mqtt | `eclipse-mosquitto:2` | `localhost:1883` |
+| mobius4 | `./mobius4`에서 빌드 | `http://localhost:7579` |
+
+세 서비스 모두 `network_mode: host`입니다. 그래서 구독의 알림 주소 `mqtt://localhost/...`가 호스트의 브로커를 가리킵니다.
+
+예전 Mobius 2.x와 달라진 점:
+
+- **AE-ID**: AE 생성 요청의 `X-M2M-Origin`이 그대로 AE-ID가 됩니다. 이후 그 AE 아래 요청은 같은 originator(`meta_sejong`)로 보내야 합니다.
+- **API ID**: `N`(미등록) 또는 `R`(등록)로 시작해야 합니다.
+- **MQTT 요청 토픽**: `/oneM2M/req/<originator>/Mobius4/json`
+- **MQTT 알림 토픽**: `nu`가 `mqtt://localhost/<토픽>?ct=json`이면 `<토픽>/json`으로 발행됩니다. 예전처럼 `/oneM2M/req/Mobius2/<토픽>/json`이 아닙니다.
+- **DB**: MySQL 대신 PostgreSQL + PostGIS를 씁니다. 예전 데이터는 옮겨지지 않습니다.
+- **관리자 originator**: 첫 기동 때 생성되어 `docker compose logs mobius4`에 한 번만 출력되고, `identity` 볼륨에 저장됩니다.
 
 
 ## Authors
