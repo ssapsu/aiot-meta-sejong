@@ -1,13 +1,13 @@
 #!/usr/bin/env python
-"""DT_SERVER의 사람 장면(SceneOutput, Zenoh)을 받아 Mobius4 컨테이너에 CIN으로 저장한다."""
+"""DT_SERVER의 사람 장면(SceneOutput)을 WebSocket으로 받아 Mobius4 컨테이너에 CIN으로 저장한다."""
 import configparser
 import json
-import threading
 import time
 import uuid
 
 import requests
-import zenoh
+from websockets.exceptions import WebSocketException
+from websockets.sync.client import connect
 
 config = configparser.ConfigParser()
 config.read("config.ini")
@@ -16,20 +16,9 @@ HTTP_URL = "http://{}:{}".format(
     config.get("IOT", "IOTPLATFORM_IP"), config.get("IOT", "IOTPLATFORM_HTTP_PORT")
 )
 AE_NAME = config.get("oneM2M", "AE_NAME")
-ZENOH_ENDPOINT = config.get("SCENE", "ZENOH_ENDPOINT")
-SCENE_TOPIC = config.get("SCENE", "SCENE_TOPIC")
+SCENE_WS_URL = config.get("SCENE", "SCENE_WS_URL")
 CONTAINER = config.get("SCENE", "CONTAINER")
 MIN_INTERVAL = 1 / config.getfloat("SCENE", "MAX_HZ")
-
-latest = None
-arrived = threading.Event()
-
-
-def on_sample(sample):
-    # 저장이 밀려도 실시간을 따라가도록 가장 최근 장면만 남긴다.
-    global latest
-    latest = sample.payload.to_bytes()
-    arrived.set()
 
 
 def post_scene(http, scene):
@@ -48,27 +37,37 @@ def post_scene(http, scene):
         raise RuntimeError(f"{response.status_code} {response.text}")
 
 
-def main():
-    zenoh_config = zenoh.Config()
-    zenoh_config.insert_json5("mode", '"client"')
-    zenoh_config.insert_json5("connect/endpoints", json.dumps([ZENOH_ENDPOINT]))
+def relay(ws, http):
+    next_post = 0
+    for message in ws:
+        now = time.monotonic()
+        if now < next_post:
+            continue
+        try:
+            scene = json.loads(message)
+            # 장면이 없을 때 1초마다 오는 상태 메시지
+            if scene.get("type") == "status":
+                continue
+            # SceneOutput이 아닌 데이터는 저장 전에 여기서 걸러진다.
+            summary = f"timestamp={scene['timestamp']} people={len(scene['people'])}"
+            next_post = max(next_post + MIN_INTERVAL, now)
+            post_scene(http, scene)
+            print("저장:", summary, flush=True)
+        except (ValueError, KeyError, TypeError, AttributeError, RuntimeError, requests.RequestException) as e:
+            print("저장 실패:", e, flush=True)
 
-    with zenoh.open(zenoh_config) as session, requests.Session() as http:
-        subscriber = session.declare_subscriber(SCENE_TOPIC, on_sample)
-        print(f"구독 시작: {ZENOH_ENDPOINT} {SCENE_TOPIC} -> {AE_NAME}/{CONTAINER}", flush=True)
+
+def main():
+    with requests.Session() as http:
         while True:
-            arrived.wait()
-            arrived.clear()
-            started = time.monotonic()
             try:
-                scene = json.loads(latest)
-                # SceneOutput이 아닌 데이터는 저장 전에 여기서 걸러진다.
-                summary = f"timestamp={scene['timestamp']} people={len(scene['people'])}"
-                post_scene(http, scene)
-                print("저장:", summary, flush=True)
-            except (ValueError, KeyError, TypeError, RuntimeError, requests.RequestException) as e:
-                print("저장 실패:", e, flush=True)
-            time.sleep(max(0, MIN_INTERVAL - (time.monotonic() - started)))
+                with connect(SCENE_WS_URL) as ws:
+                    print(f"연결됨: {SCENE_WS_URL} -> {AE_NAME}/{CONTAINER}", flush=True)
+                    relay(ws, http)
+                print("연결이 끊겨 다시 연결합니다.", flush=True)
+            except (OSError, WebSocketException) as e:
+                print("장면 서버에 연결할 수 없어 다시 시도합니다:", e, flush=True)
+            time.sleep(3)
 
 
 if __name__ == "__main__":
